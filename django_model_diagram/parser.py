@@ -15,20 +15,19 @@ MODEL_BASES = {"Model", "AbstractUser", "AbstractBaseUser", "PermissionsMixin"}
 
 
 def _first_str_arg(call: ast.Call) -> str:
-    """The related model name: positional `User`/`"User"`, or `to=` keyword."""
+    """The related model name: positional `User`/`"User"`, `to=`, or
+    `settings.AUTH_USER_MODEL` (mapped to its conventional entity)."""
     args = list(call.args)
-    if args:
-        arg = args[0]
+    candidates = args + [kw.value for kw in call.keywords if kw.arg == "to"]
+    for arg in candidates:
         if isinstance(arg, ast.Name):
             return arg.id
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            return arg.value
-    for kw in call.keywords:
-        if kw.arg == "to":
-            if isinstance(kw.value, ast.Name):
-                return kw.value.id
-            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                return kw.value.value
+            # Dotted labels like "auth.User" are not valid Mermaid entity names;
+            # the class segment is what the diagram shows.
+            return arg.value.rsplit(".", 1)[-1].split("+")[-1]
+        if isinstance(arg, ast.Attribute) and arg.attr == "AUTH_USER_MODEL":
+            return "AUTH_USER_MODEL"
     return ""
 
 
@@ -55,10 +54,14 @@ def parse_models(source: str) -> list:
             continue
         fields = []
         for stmt in node.body:
-            if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1:
+            targets = None
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+                targets = [stmt.targets[0]]
+            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+                targets = [stmt.target]
+            if not targets or not isinstance(targets[0], ast.Name):
                 continue
-            target = stmt.targets[0]
-            if not isinstance(target, ast.Name) or not isinstance(stmt.value, ast.Call):
+            if not isinstance(stmt.value, ast.Call):
                 continue
             call = stmt.value
             ftype = _field_type(call)
@@ -66,10 +69,20 @@ def parse_models(source: str) -> list:
                 continue
             relation = RELATION_FIELDS.get(ftype)
             fields.append({
-                "name": target.id,
+                "name": targets[0].id,
                 "type": ftype,
                 "relation": relation,
                 "related_model": _first_str_arg(call) if relation else "",
             })
         models.append({"name": node.name, "fields": fields})
+
+    # settings.AUTH_USER_MODEL points at the project's user model; if this file
+    # (or scan) defines a `User` class, draw the edge to it instead of a
+    # dangling placeholder entity.
+    names = {m["name"] for m in models}
+    user_entity = "User" if "User" in names else "AUTH_USER_MODEL"
+    for m in models:
+        for f in m["fields"]:
+            if f["related_model"] == "AUTH_USER_MODEL":
+                f["related_model"] = user_entity
     return models

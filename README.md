@@ -18,9 +18,18 @@ in GitHub markdown — perfect for keeping next to your models.
 
 ## Install
 
+`django-model-diagram` is not published on PyPI yet, so `pip install django-model-diagram`
+will not work. Install it from the repository instead:
+
 ```bash
-pip install django-model-diagram
-# or from source
+pip install "django-model-diagram @ git+https://github.com/Thush099/django-model-diagram.git"
+```
+
+Or work from a clone (this is also the development setup):
+
+```bash
+git clone https://github.com/Thush099/django-model-diagram.git
+cd django-model-diagram
 pip install -e ".[dev]"
 ```
 
@@ -68,10 +77,13 @@ django-model-diagram myapp/          # finds myapp/models.py automatically
 ## What it reads
 
 - Every class that subclasses `models.Model` (or `AbstractUser` / `AbstractBaseUser`).
-- All field assignments (`name = models.CharField(...)`).
+- All field assignments (`name = models.CharField(...)`), including type-annotated ones
+  (`name: str = models.CharField(...)`).
 - Relationships: `ForeignKey` (one-to-many), `ManyToManyField` (many-to-many), and
-  `OneToOneField` (one-to-one), including string references like `ForeignKey("User")`
-  and `to=` keyword arguments.
+  `OneToOneField` (one-to-one), including string references like `ForeignKey("User")`,
+  dotted labels like `ForeignKey("auth.User")` (drawn as `User`), `to=` keyword
+  arguments, and `settings.AUTH_USER_MODEL` (drawn as the scanned `User` model, or an
+  `AUTH_USER_MODEL` placeholder when no `User` class is in the scan).
 
 ## Keep it in your README
 

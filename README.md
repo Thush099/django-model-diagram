@@ -74,9 +74,24 @@ django-model-diagram myapp/models.py -o docs/schema.mmd
 django-model-diagram myapp/          # finds myapp/models.py automatically
 ```
 
+### Several apps at once
+
+Pass one path per app. Bases are resolved across all of them, so an abstract
+`TimeStampedModel` defined in `common/` still shows up in every app that inherits it:
+
+```bash
+django-model-diagram shop/models.py accounts/models.py -o docs/schema.mmd
+```
+
 ## What it reads
 
 - Every class that subclasses `models.Model` (or `AbstractUser` / `AbstractBaseUser`).
+- Models that inherit from another model in the scanned files, including an abstract
+  base like `TimeStampedModel`. Abstract models define no table, so they are not drawn
+  as entities; their fields (and their relations) are folded into the concrete models
+  that inherit them.
+- Managers such as `objects = UserManager()` are attributes, not columns, and are
+  skipped.
 - All field assignments (`name = models.CharField(...)`), including type-annotated ones
   (`name: str = models.CharField(...)`).
 - Relationships: `ForeignKey` (one-to-many), `ManyToManyField` (many-to-many), and

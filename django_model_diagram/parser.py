@@ -40,41 +40,118 @@ def _field_type(call: ast.Call) -> str:
     return ""
 
 
-def parse_models(source: str) -> list:
-    """Return [{name, fields: [{name, type, relation, related_model}]}] for each model class."""
-    tree = ast.parse(source)
-    models = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ClassDef):
+def _class_fields(node: ast.ClassDef) -> list:
+    """Field assignments on one class, in source order."""
+    fields = []
+    for stmt in node.body:
+        targets = None
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+            targets = [stmt.targets[0]]
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            targets = [stmt.target]
+        if not targets or not isinstance(targets[0], ast.Name):
             continue
-        base_names = {b.id for b in node.bases if isinstance(b, ast.Name)} | {
-            b.attr for b in node.bases if isinstance(b, ast.Attribute)
-        }
-        if not (base_names & MODEL_BASES):
+        if not isinstance(stmt.value, ast.Call):
             continue
-        fields = []
-        for stmt in node.body:
-            targets = None
-            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
-                targets = [stmt.targets[0]]
-            elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-                targets = [stmt.target]
-            if not targets or not isinstance(targets[0], ast.Name):
+        call = stmt.value
+        ftype = _field_type(call)
+        if not ftype:
+            continue
+        # `objects = UserManager()` is a manager, not a column.
+        if ftype.endswith("Manager"):
+            continue
+        relation = RELATION_FIELDS.get(ftype)
+        fields.append({
+            "name": targets[0].id,
+            "type": ftype,
+            "relation": relation,
+            "related_model": _first_str_arg(call) if relation else "",
+        })
+    return fields
+
+
+def _base_names(node: ast.ClassDef) -> list:
+    names = []
+    for base in node.bases:
+        if isinstance(base, ast.Name):
+            names.append(base.id)
+        elif isinstance(base, ast.Attribute):
+            names.append(base.attr)
+    return names
+
+
+def _is_abstract(node: ast.ClassDef) -> bool:
+    """True for `class Meta: abstract = True`."""
+    for stmt in node.body:
+        if not isinstance(stmt, ast.ClassDef) or stmt.name != "Meta":
+            continue
+        for inner in stmt.body:
+            if (
+                isinstance(inner, ast.Assign)
+                and len(inner.targets) == 1
+                and isinstance(inner.targets[0], ast.Name)
+                and inner.targets[0].id == "abstract"
+                and isinstance(inner.value, ast.Constant)
+            ):
+                return bool(inner.value.value)
+    return False
+
+
+def parse_sources(sources: list[str]) -> list:
+    """Parse several models.py files as one project.
+
+    Projects routinely put an abstract base (``TimeStampedModel``) in a shared
+    module and inherit it from other apps' models, so base classes are resolved
+    across every file given. Classes are matched by name; the first definition of
+    a name wins.
+    """
+    classes = []
+    for source in sources:
+        tree = ast.parse(source)
+        classes.extend(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
+    by_name = {}
+    for node in classes:
+        by_name.setdefault(node.name, node)
+
+    # Model classes: direct Model subclasses plus subclasses of a model defined in
+    # this file, so `class Product(TimeStampedModel)` is not silently dropped.
+    model_names = {
+        node.name for node in classes if set(_base_names(node)) & MODEL_BASES
+    }
+    changed = True
+    while changed:
+        changed = False
+        for node in classes:
+            if node.name in model_names:
                 continue
-            if not isinstance(stmt.value, ast.Call):
+            if set(_base_names(node)) & model_names:
+                model_names.add(node.name)
+                changed = True
+
+    # Abstract models have no table, so they are not entities; their fields are
+    # folded into the concrete models that inherit them.
+    abstract = {
+        name for name in model_names if _is_abstract(by_name[name])
+    }
+    own = {name: _class_fields(by_name[name]) for name in model_names}
+
+    def collect(name: str, seen: frozenset = frozenset()) -> list:
+        fields = [dict(f) for f in own[name]]
+        have = {f["name"] for f in fields}
+        for base_name in _base_names(by_name[name]):
+            if base_name not in abstract or base_name in seen:
                 continue
-            call = stmt.value
-            ftype = _field_type(call)
-            if not ftype:
-                continue
-            relation = RELATION_FIELDS.get(ftype)
-            fields.append({
-                "name": targets[0].id,
-                "type": ftype,
-                "relation": relation,
-                "related_model": _first_str_arg(call) if relation else "",
-            })
-        models.append({"name": node.name, "fields": fields})
+            for field in collect(base_name, seen | {name}):
+                if field["name"] not in have:
+                    fields.append(field)
+                    have.add(field["name"])
+        return fields
+
+    models = [
+        {"name": node.name, "fields": collect(node.name)}
+        for node in classes
+        if node.name in model_names and node.name not in abstract
+    ]
 
     # settings.AUTH_USER_MODEL points at the project's user model; if this file
     # (or scan) defines a `User` class, draw the edge to it instead of a
@@ -86,3 +163,8 @@ def parse_models(source: str) -> list:
             if f["related_model"] == "AUTH_USER_MODEL":
                 f["related_model"] = user_entity
     return models
+
+
+def parse_models(source: str) -> list:
+    """Return [{name, fields: [{name, type, relation, related_model}]}] for one file."""
+    return parse_sources([source])

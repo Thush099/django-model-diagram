@@ -80,3 +80,82 @@ def test_rendered_diagram_has_no_dotted_entities():
     out = render_mermaid(parse_models(AUTH_SOURCE))
     assert "auth.User" not in out and "AUTH_USER_MODEL" not in out
     assert 'User ||--o{ Article : "author"' in out
+
+TIMESTAMPED = '''
+from django.db import models
+
+class TimeStampedModel(models.Model):
+    created_by = models.ForeignKey('User', on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+'''
+
+SHOP = '''
+from django.db import models
+from accounts.models import TimeStampedModel
+
+class Product(TimeStampedModel):
+    name = models.CharField(max_length=100)
+
+class OrderManager(models.Manager):
+    pass
+
+class Order(TimeStampedModel):
+    product = models.ManyToManyField(Product)
+    objects = OrderManager()
+'''
+
+
+def test_unknown_base_class_is_not_a_model():
+    models = parse_models('class Whatever(SomeMixin):\n    x = models.CharField(max_length=1)\n')
+    assert models == []
+
+
+def test_abstract_base_across_files_is_resolved():
+    from django_model_diagram.parser import parse_sources
+
+    models = {m['name']: m for m in parse_sources([TIMESTAMPED, SHOP])}
+    # The abstract base has no table, so it is not an entity.
+    assert set(models) == {'Product', 'Order'}
+    product = {f['name']: f for f in models['Product']['fields']}
+    assert set(product) == {'name', 'created_by', 'created_at'}
+    assert product['created_by']['related_model'] == 'User'
+    assert product['created_by']['relation'] == 'many_to_one'
+
+
+def test_child_of_abstract_base_in_same_file():
+    src = (TIMESTAMPED + '\nclass Post(TimeStampedModel):\n'
+           '    title = models.CharField(max_length=50)\n')
+    models = {m['name']: m for m in parse_models(src)}
+    assert set(models) == {'Post'}
+    assert {f['name'] for f in models['Post']['fields']} == {'title', 'created_by', 'created_at'}
+
+
+def test_own_field_wins_over_inherited():
+    src = (TIMESTAMPED + '\nclass Post(TimeStampedModel):\n'
+           '    created_at = models.DateTimeField(null=True)\n')
+    fields = parse_models(src)[0]['fields']
+    assert [f for f in fields if f['name'] == 'created_at'][0]['type'] == 'DateTimeField'
+    assert len([f for f in fields if f['name'] == 'created_at']) == 1
+
+
+def test_concrete_base_is_kept_and_not_inlined():
+    src = ('from django.db import models\n'
+           'class Place(models.Model):\n'
+           '    name = models.CharField(max_length=50)\n'
+           'class Restaurant(Place):\n'
+           '    serves_pizza = models.BooleanField(default=False)\n')
+    models = {m['name']: m for m in parse_models(src)}
+    assert set(models) == {'Place', 'Restaurant'}
+    assert [f['name'] for f in models['Restaurant']['fields']] == ['serves_pizza']
+
+
+def test_manager_is_not_rendered_as_a_field():
+    from django_model_diagram.parser import parse_sources
+    from django_model_diagram.mermaid import render_mermaid
+
+    out = render_mermaid(parse_sources([TIMESTAMPED, SHOP]))
+    assert 'objects' not in out and 'Manager' not in out
+    assert 'Product {' in out and 'Order {' in out

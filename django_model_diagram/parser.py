@@ -57,8 +57,9 @@ def _class_fields(node: ast.ClassDef) -> list:
         ftype = _field_type(call)
         if not ftype:
             continue
-        # `objects = UserManager()` is a manager, not a column.
-        if ftype.endswith("Manager"):
+        # Managers (`objects = UserManager()`, `objects = QuerySet.as_manager()`)
+        # are attributes, not columns.
+        if ftype.endswith("Manager") or ftype == "as_manager":
             continue
         relation = RELATION_FIELDS.get(ftype)
         fields.append({
@@ -147,11 +148,22 @@ def parse_sources(sources: list[str]) -> list:
                     have.add(field["name"])
         return fields
 
-    models = [
-        {"name": node.name, "fields": collect(node.name)}
-        for node in classes
-        if node.name in model_names and node.name not in abstract
-    ]
+    models = []
+    seen_models = set()
+    for node in classes:
+        if node.name not in model_names or node.name in abstract:
+            continue
+        if node.name in seen_models:
+            continue
+        seen_models.add(node.name)
+        models.append({"name": node.name, "fields": collect(node.name)})
+
+    # `ForeignKey("self")` means the declaring model, including one inherited
+    # from an abstract base. Resolve it now that the entity names are known.
+    for m in models:
+        for f in m["fields"]:
+            if f["related_model"] == "self":
+                f["related_model"] = m["name"]
 
     # settings.AUTH_USER_MODEL points at the project's user model; if this file
     # (or scan) defines a `User` class, draw the edge to it instead of a

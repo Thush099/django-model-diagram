@@ -159,3 +159,43 @@ def test_manager_is_not_rendered_as_a_field():
     out = render_mermaid(parse_sources([TIMESTAMPED, SHOP]))
     assert 'objects' not in out and 'Manager' not in out
     assert 'Product {' in out and 'Order {' in out
+
+
+def test_duplicate_model_names_keep_the_first_definition():
+    from django_model_diagram.parser import parse_sources
+    from django_model_diagram.mermaid import render_mermaid
+
+    first = ('from django.db import models\n'
+               'class Item(models.Model):\n'
+               '    a = models.CharField(max_length=1)\n')
+    second = ('from django.db import models\n'
+                'class Item(models.Model):\n'
+                '    b = models.IntegerField()\n')
+    models = parse_sources([first, second])
+    assert [m["name"] for m in models] == ["Item"]
+    assert [f["name"] for f in models[0]["fields"]] == ["a"]
+    assert render_mermaid(models).count("Item {") == 1
+
+
+def test_self_reference_renders_as_self_relationship():
+    from django_model_diagram.mermaid import render_mermaid
+
+    src = ('from django.db import models\n'
+           'class Node(models.Model):\n'
+           '    parent = models.ForeignKey("self", on_delete=models.CASCADE)\n')
+    out = render_mermaid(parse_models(src))
+    assert 'Node ||--o{ Node : \"parent\"' in out
+    assert "self ||" not in out
+
+
+def test_as_manager_is_not_rendered_as_a_field():
+    from django_model_diagram.mermaid import render_mermaid
+
+    src = ('from django.db import models\n'
+           'class Thing(models.Model):\n'
+           '    objects = SomeQuerySet.as_manager()\n'
+           '    live = LiveManager()\n')
+    out = render_mermaid(parse_models(src))
+    assert "as_manager" not in out
+    assert "objects" not in out and "live" not in out
+    assert "Thing {" in out

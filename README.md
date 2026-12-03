@@ -90,12 +90,13 @@ django-model-diagram shop/models.py accounts/models.py -o docs/schema.mmd
   base like `TimeStampedModel`. Abstract models define no table, so they are not drawn
   as entities; their fields (and their relations) are folded into the concrete models
   that inherit them.
-- Managers such as `objects = UserManager()` are attributes, not columns, and are
-  skipped.
+- Managers such as `objects = UserManager()` or `objects = QuerySet.as_manager()`
+  are attributes, not columns, and are skipped.
 - All field assignments (`name = models.CharField(...)`), including type-annotated ones
   (`name: str = models.CharField(...)`).
 - Relationships: `ForeignKey` (one-to-many), `ManyToManyField` (many-to-many), and
-  `OneToOneField` (one-to-one), including string references like `ForeignKey("User")`,
+  `OneToOneField` (one-to-one), self-relationships like `ForeignKey("self")`, string
+  references like `ForeignKey("User")`,
   dotted labels like `ForeignKey("auth.User")` (drawn as `User`), `to=` keyword
   arguments, and `settings.AUTH_USER_MODEL` (drawn as the scanned `User` model, or an
   `AUTH_USER_MODEL` placeholder when no `User` class is in the scan).

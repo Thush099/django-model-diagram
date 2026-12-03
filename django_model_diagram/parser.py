@@ -82,16 +82,20 @@ def _base_names(node: ast.ClassDef) -> list:
 
 
 def _is_abstract(node: ast.ClassDef) -> bool:
-    """True for `class Meta: abstract = True`."""
+    """True for `class Meta: abstract = True` (annotated or plain assignment)."""
     for stmt in node.body:
         if not isinstance(stmt, ast.ClassDef) or stmt.name != "Meta":
             continue
         for inner in stmt.body:
+            if isinstance(inner, ast.Assign) and len(inner.targets) == 1:
+                target = inner.targets[0]
+            elif isinstance(inner, ast.AnnAssign) and inner.value is not None:
+                target = inner.target
+            else:
+                continue
             if (
-                isinstance(inner, ast.Assign)
-                and len(inner.targets) == 1
-                and isinstance(inner.targets[0], ast.Name)
-                and inner.targets[0].id == "abstract"
+                isinstance(target, ast.Name)
+                and target.id == "abstract"
                 and isinstance(inner.value, ast.Constant)
             ):
                 return bool(inner.value.value)

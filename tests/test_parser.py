@@ -133,6 +133,22 @@ def test_child_of_abstract_base_in_same_file():
     assert {f['name'] for f in models['Post']['fields']} == {'title', 'created_by', 'created_at'}
 
 
+def test_annotated_abstract_base_is_folded_into_child():
+    src = (
+        'from django.db import models\n'
+        'class TimeStampedModel(models.Model):\n'
+        '    created_at = models.DateTimeField(auto_now_add=True)\n'
+        '    class Meta:\n'
+        '        abstract: bool = True\n'
+        '\n'
+        'class Post(TimeStampedModel):\n'
+        '    title = models.CharField(max_length=50)\n'
+    )
+    models = {m['name']: m for m in parse_models(src)}
+    assert set(models) == {'Post'}
+    assert {f['name'] for f in models['Post']['fields']} == {'title', 'created_at'}
+
+
 def test_own_field_wins_over_inherited():
     src = (TIMESTAMPED + '\nclass Post(TimeStampedModel):\n'
            '    created_at = models.DateTimeField(null=True)\n')

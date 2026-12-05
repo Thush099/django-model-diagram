@@ -52,6 +52,17 @@ def test_cli_reports_non_utf8_input(tmp_path):
         main([str(bad)])
 
 
+def test_cli_reports_null_byte_source_with_file_location(tmp_path):
+    bad = tmp_path / "models.py"
+    bad.write_bytes(b"class Broken(models.Model):\x00\n")
+    with pytest.raises(SystemExit) as exc:
+        main([str(bad)])
+    message = str(exc.value)
+    assert "could not parse" in message
+    assert f"{bad}:1" in message
+    assert "null bytes" in message
+
+
 def test_cli_reports_unwritable_output(tmp_path):
     models = tmp_path / "models.py"
     models.write_text(SRC)

@@ -1,3 +1,5 @@
+import pytest
+
 from django_model_diagram.parser import parse_models
 
 SOURCE = '''
@@ -30,6 +32,14 @@ def test_parse_models_and_relations():
 def test_parse_ignores_non_models():
     models = parse_models("class NotAModel:\n    x = 1\n")
     assert models == []
+
+
+def test_null_byte_source_is_a_syntax_error_with_filename():
+    # Python 3.10 raises ValueError here, while newer versions raise SyntaxError.
+    with pytest.raises(SyntaxError) as exc:
+        parse_models("class Broken(models.Model):\x00\n")
+    assert exc.value.filename == "<unknown>"
+    assert "null bytes" in exc.value.msg
 
 
 AUTH_SOURCE = '''

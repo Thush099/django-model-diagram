@@ -115,7 +115,18 @@ def parse_sources(sources: list[str], filenames: list[str] | None = None) -> lis
     classes = []
     for index, source in enumerate(sources):
         filename = filenames[index] if filenames is not None else "<unknown>"
-        tree = ast.parse(source, filename=filename)
+        if "\x00" in source:
+            # Python 3.10 raises ValueError here; newer versions raise a
+            # filename-less SyntaxError. Normalise both so the CLI can report
+            # the file and exit cleanly.
+            raise SyntaxError(
+                "source code string cannot contain null bytes",
+                (filename, 1, 1, None),
+            )
+        try:
+            tree = ast.parse(source, filename=filename)
+        except ValueError as exc:
+            raise SyntaxError(str(exc), (filename, 1, 1, None)) from exc
         classes.extend(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
     by_name = {}
     for node in classes:

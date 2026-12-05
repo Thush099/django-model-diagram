@@ -62,6 +62,9 @@ erDiagram
 
 Paste that into any markdown file (or a `.mmd` file) and GitHub renders the diagram.
 
+If an input is unreadable or contains invalid Python, or the output path cannot be
+written, the CLI reports one error line and exits 1 instead of printing a traceback.
+
 ### Write to a file
 
 ```bash

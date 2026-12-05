@@ -102,17 +102,20 @@ def _is_abstract(node: ast.ClassDef) -> bool:
     return False
 
 
-def parse_sources(sources: list[str]) -> list:
+def parse_sources(sources: list[str], filenames: list[str] | None = None) -> list:
     """Parse several models.py files as one project.
 
     Projects routinely put an abstract base (``TimeStampedModel``) in a shared
     module and inherit it from other apps' models, so base classes are resolved
     across every file given. Classes are matched by name; the first definition of
-    a name wins.
+    a name wins. Optional filenames make syntax errors point at the right file.
     """
+    if filenames is not None and len(filenames) != len(sources):
+        raise ValueError("filenames must match sources")
     classes = []
-    for source in sources:
-        tree = ast.parse(source)
+    for index, source in enumerate(sources):
+        filename = filenames[index] if filenames is not None else "<unknown>"
+        tree = ast.parse(source, filename=filename)
         classes.extend(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
     by_name = {}
     for node in classes:

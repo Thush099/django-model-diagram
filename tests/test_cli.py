@@ -1,3 +1,5 @@
+import pytest
+
 from django_model_diagram.cli import main
 
 SRC = '''from django.db import models
@@ -14,6 +16,47 @@ def test_cli_stdout(tmp_path, capsys):
     assert main([str(models)]) == 0
     out = capsys.readouterr().out
     assert out.startswith("erDiagram") and 'User ||--o{ Order' in out
+
+
+def test_cli_accepts_utf8_bom(tmp_path, capsys):
+    models = tmp_path / "models.py"
+    models.write_bytes(b"\xef\xbb\xbf" + SRC.encode())
+    assert main([str(models)]) == 0
+    assert capsys.readouterr().out.startswith("erDiagram")
+
+
+def test_cli_reports_syntax_error(tmp_path):
+    bad = tmp_path / "models.py"
+    bad.write_text("class Broken(models.Model)\n    x = 1\n")
+    with pytest.raises(SystemExit) as exc:
+        main([str(bad)])
+    message = str(exc.value)
+    assert "could not parse" in message
+    assert str(bad) in message
+
+
+def test_cli_syntax_error_names_models_file_for_directory(tmp_path):
+    app = tmp_path / "app"
+    app.mkdir()
+    bad = app / "models.py"
+    bad.write_text("class Broken(models.Model)\n    x = 1\n")
+    with pytest.raises(SystemExit) as exc:
+        main([str(app)])
+    assert str(bad) in str(exc.value)
+
+
+def test_cli_reports_non_utf8_input(tmp_path):
+    bad = tmp_path / "models.py"
+    bad.write_bytes(b"\xff\xfe")
+    with pytest.raises(SystemExit, match="not valid UTF-8"):
+        main([str(bad)])
+
+
+def test_cli_reports_unwritable_output(tmp_path):
+    models = tmp_path / "models.py"
+    models.write_text(SRC)
+    with pytest.raises(SystemExit, match="could not write"):
+        main([str(models), "-o", str(tmp_path)])
 
 
 def test_cli_writes_file(tmp_path, capsys):

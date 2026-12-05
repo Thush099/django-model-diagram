@@ -9,6 +9,16 @@ CARDINALITY = {
     "many_to_many": ("}o", "o{"),
 }
 
+# Mermaid treats these as ER grammar keywords, even when used as entity names.
+# Quoting is Mermaid's escape hatch and does not change the rendered label.
+_RESERVED_ENTITY_NAMES = {"end", "style", "class", "subgraph"}
+
+
+def _entity(name: str) -> str:
+    if name.lower() in _RESERVED_ENTITY_NAMES:
+        return f'"{name}"'
+    return name
+
 
 def render_mermaid(models: list) -> str:
     lines = ["erDiagram"]
@@ -18,12 +28,14 @@ def render_mermaid(models: list) -> str:
             if not f["relation"] or not f["related_model"]:
                 continue
             left, right = CARDINALITY[f["relation"]]
+            current = _entity(m["name"])
+            related = _entity(f["related_model"])
             if f["relation"] == "many_to_one":
-                lines.append(f'    {f["related_model"]} {left}--{right} {m["name"]} : "{f["name"]}"')
+                lines.append(f'    {related} {left}--{right} {current} : "{f["name"]}"')
             else:
-                lines.append(f'    {m["name"]} {left}--{right} {f["related_model"]} : "{f["name"]}"')
+                lines.append(f'    {current} {left}--{right} {related} : "{f["name"]}"')
     for m in models:
-        lines.append(f'    {m["name"]} {{')
+        lines.append(f'    {_entity(m["name"])} {{')
         for f in m["fields"]:
             lines.append(f'        {f["type"]} {f["name"]}')
         lines.append("    }")

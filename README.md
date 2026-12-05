@@ -61,6 +61,8 @@ erDiagram
 ```
 
 Paste that into any markdown file (or a `.mmd` file) and GitHub renders the diagram.
+Model names that collide with Mermaid keywords (such as `End`, `Class`, or `Style`) are
+quoted automatically, so those diagrams stay valid.
 
 If an input is unreadable or contains invalid Python, or the output path cannot be
 written, the CLI reports one error line and exits 1 instead of printing a traceback.

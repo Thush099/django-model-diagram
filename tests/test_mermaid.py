@@ -44,3 +44,27 @@ def test_mermaid_keyword_model_names_are_quoted():
     assert '"Class" {' in out
     assert '"Subgraph" {' in out
     assert '\n    End {' not in out and '\n    Style {' not in out
+
+
+def test_other_mermaid_keyword_model_names_are_quoted():
+    src = (
+        'from django.db import models\n'
+        'class One(models.Model):\n'
+        '    name = models.CharField(max_length=10)\n'
+        'class Many(models.Model):\n'
+        '    one = models.ForeignKey(One, on_delete=models.CASCADE)\n'
+        'class To(models.Model):\n'
+        '    many = models.ManyToManyField(Many)\n'
+        'class ClassDef(models.Model):\n'
+        '    pass\n'
+        'class AccDescr(models.Model):\n'
+        '    pass\n'
+        'class erDiagram(models.Model):\n'
+        '    pass\n'
+    )
+    out = render_mermaid(parse_models(src))
+    assert '"One" ||--o{ "Many" : "one"' in out
+    assert '"To" }o--o{ "Many" : "many"' in out
+    for name in ("One", "Many", "To", "ClassDef", "AccDescr", "erDiagram"):
+        assert f'"{name}" {{' in out
+        assert f'\n    {name} {{' not in out

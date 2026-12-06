@@ -11,7 +11,20 @@ CARDINALITY = {
 
 # Mermaid treats these as ER grammar keywords, even when used as entity names.
 # Quoting is Mermaid's escape hatch and does not change the rendered label.
-_RESERVED_ENTITY_NAMES = {"end", "style", "class", "subgraph"}
+# The set includes block keywords (`end`, `class`, ...), directives (`accDescr`),
+# declarations (`classDef`, `erDiagram`), and cardinality words (`one`, `many`, `to`).
+_RESERVED_ENTITY_NAMES = {
+    "accdescr",
+    "class",
+    "classdef",
+    "end",
+    "erdiagram",
+    "many",
+    "one",
+    "style",
+    "subgraph",
+    "to",
+}
 
 
 def _entity(name: str) -> str:

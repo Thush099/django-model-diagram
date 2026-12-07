@@ -33,6 +33,19 @@ def _entity(name: str) -> str:
     return name
 
 
+# Mermaid's ER lexer turns a column or relationship called `pk`, `fk` or `uk`
+# (in any case) into a key marker before the grammar sees it, so the diagram
+# fails to render and quoting does not help. Mirror the identifier rule the
+# lexer uses to append the smallest valid suffix.
+_ATTRIBUTE_KEYWORDS = {"pk", "fk", "uk"}
+
+
+def _attribute(name: str) -> str:
+    if name.lower() in _ATTRIBUTE_KEYWORDS:
+        return f"{name}_"
+    return name
+
+
 def render_mermaid(models: list) -> str:
     lines = ["erDiagram"]
     # Relationships first, then entity shapes.
@@ -50,6 +63,6 @@ def render_mermaid(models: list) -> str:
     for m in models:
         lines.append(f'    {_entity(m["name"])} {{')
         for f in m["fields"]:
-            lines.append(f'        {f["type"]} {f["name"]}')
+            lines.append(f'        {f["type"]} {_attribute(f["name"])}')
         lines.append("    }")
     return "\n".join(lines)

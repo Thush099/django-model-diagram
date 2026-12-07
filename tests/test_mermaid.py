@@ -68,3 +68,51 @@ def test_other_mermaid_keyword_model_names_are_quoted():
     for name in ("One", "Many", "To", "ClassDef", "AccDescr", "erDiagram"):
         assert f'"{name}" {{' in out
         assert f'\n    {name} {{' not in out
+
+
+def test_attribute_keyword_field_names_stay_parseable():
+    # Mermaid's ER lexer reads a bare `pk`/`fk`/`uk` column name as a key marker
+    # and rejects the diagram, so the renderer must not emit one.
+    src = (
+        'from django.db import models\n'
+        'class Animal(models.Model):\n'
+        '    pk = models.CharField(max_length=2)\n'
+        '    fk = models.FloatField()\n'
+        '    UK = models.CharField(max_length=2)\n'
+        '    pk_id = models.IntegerField()\n'
+    )
+    out = render_mermaid(parse_models(src))
+    assert "CharField pk_" in out and "FloatField fk_" in out
+    assert "CharField UK_" in out
+    assert "IntegerField pk_id" in out
+    for keyword in ("pk", "fk", "uk", "UK"):
+        assert f" {keyword}\n" not in out
+
+
+def test_attribute_keyword_relationship_stays_parseable():
+    src = (
+        'from django.db import models\n'
+        'class Owner(models.Model):\n'
+        '    name = models.CharField(max_length=10)\n'
+        'class Animal(models.Model):\n'
+        '    pk = models.ForeignKey(Owner, on_delete=models.CASCADE)\n'
+    )
+    out = render_mermaid(parse_models(src))
+    # The label is free text, so it keeps the real field name.
+    assert 'Owner ||--o{ Animal : "pk"' in out
+    assert "ForeignKey pk_" in out
+
+
+def test_reserved_entity_names_are_quoted_consistently():
+    src = (
+        'from django.db import models\n'
+        'class End(models.Model):\n'
+        '    pass\n'
+        'class Ref(models.Model):\n'
+        '    target = models.ForeignKey(End, on_delete=models.CASCADE)\n'
+    )
+    out = render_mermaid(parse_models(src))
+    # A bare `End` is a parse error in Mermaid; both the edge and the shape
+    # must use the quoted spelling so they refer to the same entity.
+    assert '"End" ||--o{ Ref : "target"' in out
+    assert '\n    "End" {' in out

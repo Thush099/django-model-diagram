@@ -74,6 +74,7 @@ written, the CLI reports one error line and exits 1 instead of printing a traceb
 ### Write to a file
 
 ```bash
+mkdir -p docs
 django-model-diagram myapp/models.py -o docs/schema.mmd
 ```
 
@@ -89,6 +90,7 @@ Pass one path per app. Bases are resolved across all of them, so an abstract
 `TimeStampedModel` defined in `common/` still shows up in every app that inherits it:
 
 ```bash
+mkdir -p docs
 django-model-diagram shop/models.py accounts/models.py -o docs/schema.mmd
 ```
 
@@ -115,6 +117,7 @@ django-model-diagram shop/models.py accounts/models.py -o docs/schema.mmd
 Add a step to regenerate the diagram when your models change:
 
 ```bash
+mkdir -p docs
 django-model-diagram myapp/models.py -o docs/schema.mmd
 ```
 

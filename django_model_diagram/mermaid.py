@@ -1,4 +1,5 @@
 """Render parsed Django models as a Mermaid erDiagram."""
+
 from __future__ import annotations
 
 # Mermaid cardinality per relationship. Left side is the "one"/source end.
@@ -61,8 +62,8 @@ def render_mermaid(models: list) -> str:
             else:
                 lines.append(f'    {current} {left}--{right} {related} : "{f["name"]}"')
     for m in models:
-        lines.append(f'    {_entity(m["name"])} {{')
+        lines.append(f"    {_entity(m['name'])} {{")
         for f in m["fields"]:
-            lines.append(f'        {f["type"]} {_attribute(f["name"])}')
+            lines.append(f"        {f['type']} {_attribute(f['name'])}")
         lines.append("    }")
     return "\n".join(lines)

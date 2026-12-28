@@ -1,4 +1,5 @@
 """Parse Django models.py source into model/field/relation metadata (pure AST, no Django)."""
+
 from __future__ import annotations
 
 import ast
@@ -45,15 +46,18 @@ def _class_fields(node: ast.ClassDef) -> list:
     fields = []
     for stmt in node.body:
         targets = None
+        value: ast.expr | None = None
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
             targets = [stmt.targets[0]]
+            value = stmt.value
         elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
             targets = [stmt.target]
+            value = stmt.value
         if not targets or not isinstance(targets[0], ast.Name):
             continue
-        if not isinstance(stmt.value, ast.Call):
+        if not isinstance(value, ast.Call):
             continue
-        call = stmt.value
+        call = value
         ftype = _field_type(call)
         if not ftype:
             continue
@@ -62,12 +66,14 @@ def _class_fields(node: ast.ClassDef) -> list:
         if ftype.endswith("Manager") or ftype == "as_manager":
             continue
         relation = RELATION_FIELDS.get(ftype)
-        fields.append({
-            "name": targets[0].id,
-            "type": ftype,
-            "relation": relation,
-            "related_model": _first_str_arg(call) if relation else "",
-        })
+        fields.append(
+            {
+                "name": targets[0].id,
+                "type": ftype,
+                "relation": relation,
+                "related_model": _first_str_arg(call) if relation else "",
+            }
+        )
     return fields
 
 
@@ -112,7 +118,7 @@ def parse_sources(sources: list[str], filenames: list[str] | None = None) -> lis
     """
     if filenames is not None and len(filenames) != len(sources):
         raise ValueError("filenames must match sources")
-    classes = []
+    classes: list[ast.ClassDef] = []
     for index, source in enumerate(sources):
         filename = filenames[index] if filenames is not None else "<unknown>"
         if "\x00" in source:
@@ -128,15 +134,13 @@ def parse_sources(sources: list[str], filenames: list[str] | None = None) -> lis
         except ValueError as exc:
             raise SyntaxError(str(exc), (filename, 1, 1, None)) from exc
         classes.extend(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
-    by_name = {}
+    by_name: dict[str, ast.ClassDef] = {}
     for node in classes:
         by_name.setdefault(node.name, node)
 
     # Model classes: direct Model subclasses plus subclasses of a model defined in
     # this file, so `class Product(TimeStampedModel)` is not silently dropped.
-    model_names = {
-        node.name for node in classes if set(_base_names(node)) & MODEL_BASES
-    }
+    model_names = {node.name for node in classes if set(_base_names(node)) & MODEL_BASES}
     changed = True
     while changed:
         changed = False
@@ -149,9 +153,7 @@ def parse_sources(sources: list[str], filenames: list[str] | None = None) -> lis
 
     # Abstract models have no table, so they are not entities; their fields are
     # folded into the concrete models that inherit them.
-    abstract = {
-        name for name in model_names if _is_abstract(by_name[name])
-    }
+    abstract = {name for name in model_names if _is_abstract(by_name[name])}
     own = {name: _class_fields(by_name[name]) for name in model_names}
 
     def collect(name: str, seen: frozenset = frozenset()) -> list:

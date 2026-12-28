@@ -1,7 +1,9 @@
 """Command-line interface: generate a Mermaid ER diagram from Django models."""
+
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 
@@ -25,8 +27,7 @@ def _read_models(path: str) -> str:
         raise SystemExit(f"not a models file: {path}")
     except UnicodeDecodeError as exc:
         raise SystemExit(
-            f"models file is not valid UTF-8: {path} "
-            f"({exc.reason} at byte {exc.start})"
+            f"models file is not valid UTF-8: {path} ({exc.reason} at byte {exc.start})"
         )
     except OSError as exc:
         detail = exc.strerror or str(exc)
@@ -40,6 +41,9 @@ def _write_mermaid(path: str, mermaid: str) -> None:
     except OSError as exc:
         detail = exc.strerror or str(exc)
         raise SystemExit(f"could not write {path}: {detail}")
+
+
+logger = logging.getLogger("django_model_diagram")
 
 
 def main(argv=None) -> int:
